@@ -12,6 +12,7 @@ Thumbs.db
 # Environment files
 .env
 .env.*
+!.env.example
 
 # Python
 .venv/
@@ -29,3 +30,9 @@ build/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Local data and generated artifacts
+*.parquet
+*.pkl
+*.joblib
+*.sqlite3
