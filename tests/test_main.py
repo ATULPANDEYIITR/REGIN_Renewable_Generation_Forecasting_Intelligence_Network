@@ -1,7 +1,7 @@
 """Tests for package metadata and the local entry point."""
 
-from regin import __version__
 from main import main
+from regin import __version__
 
 
 def test_package_version_is_declared() -> None:
