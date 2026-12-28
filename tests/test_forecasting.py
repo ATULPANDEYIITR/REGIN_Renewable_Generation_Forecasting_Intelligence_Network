@@ -14,6 +14,8 @@ def test_forecast_returns_requested_horizon(hourly_history: pd.DataFrame) -> Non
     assert result["asset"] == "test"
     assert result["validation"]["method"] == "chronological holdout"
     assert result["validation"]["samples"] > 0
+    assert result["model_metadata"]["feature_count"] == 13
+    assert result["data_profile"]["observations"] == len(hourly_history)
 
 
 def test_forecast_values_and_intervals_are_non_negative(hourly_history: pd.DataFrame) -> None:
@@ -27,9 +29,13 @@ def test_forecast_values_and_intervals_are_non_negative(hourly_history: pd.DataF
 
 def test_metrics_are_finite_or_explicitly_undefined(hourly_history: pd.DataFrame) -> None:
     result = forecast_generation(hourly_history, horizon=1)
-    for metric_name in ("mae_mw", "rmse_mw", "wape_percent"):
+    for metric_name in ("mae_mw", "rmse_mw", "wape_percent", "bias_mw"):
         assert np.isfinite(result["metrics"][metric_name])
     assert result["metrics"]["r2"] is None or np.isfinite(result["metrics"]["r2"])
+    assert result["model_skill"]["rmse_improvement_percent"] is None or np.isfinite(
+        result["model_skill"]["rmse_improvement_percent"]
+    )
+    assert 0 <= result["validation"]["observed_interval_coverage_percent"] <= 100
 
 
 @pytest.mark.parametrize("horizon", [0, 169, -1])

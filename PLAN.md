@@ -2,36 +2,48 @@
 
 ## Product objective
 
-Deliver a maintainable, locally runnable renewable-generation forecasting service with an accessible dashboard, validated hourly CSV ingestion, reproducible solar/wind demonstrations, transparent time-ordered evaluation, and deployable packaging. The system is advisory only; it does not issue dispatch or control commands.
+Deliver a maintainable, locally runnable renewable-generation forecasting service with an accessible dashboard, validated hourly CSV ingestion, reproducible solar/wind demonstrations, transparent time-ordered evaluation, historical analytics, operational visibility, and deployable packaging. The system is advisory only; it does not issue dispatch or control commands.
 
-## Definition of done
+## Current delivery scope
 
-- [x] Preserve the starting revision and document the baseline (existing backup branch verified; tag creation unavailable through the connected GitHub API).
-- [x] Provide deterministic solar and wind sample scenarios without external credentials.
-- [x] Validate uploads for schema, row/byte limits, timestamp quality, hourly cadence, finite values, and non-negative generation.
-- [x] Train and evaluate a forecasting model using a chronological holdout and compare it with a seasonal-naive baseline.
-- [x] Produce bounded non-negative forecasts with clearly described empirical uncertainty ranges.
-- [x] Expose health, demo, and CSV forecast endpoints with useful error responses.
-- [x] Deliver a responsive, keyboard-accessible dashboard with chart, KPIs, forecast table, and upload flow.
-- [x] Add unit, validation, and API tests for normal paths and invalid data.
-- [x] Add CI for linting and tests across supported Python versions; remote workflow result must be inspected after push.
-- [x] Document setup, input schema, API, configuration, architecture, deployment, and troubleshooting.
-- [x] Provide a non-root container image and local Compose configuration (Docker build not run locally because Docker is unavailable).
-- [x] Verify local tests, package installation, HTTP smoke test, Python compilation, and JavaScript syntax.
-- [x] Keep `PROGRESS.md` accurate; no cloud deployment is claimed without credentials and a configured target.
+- [x] Preserve the starting revision through the pre-existing `backup-before-agent` branch.
+- [x] Implement strict hourly data validation and bounded in-memory CSV ingestion.
+- [x] Implement lag/calendar features, seeded Random Forest forecasting, and chronological holdout evaluation.
+- [x] Compare against a seasonal-naive baseline and describe empirical uncertainty ranges.
+- [x] Expose FastAPI health, demo, and uploaded-history forecast endpoints.
+- [x] Deliver a responsive, keyboard-accessible dashboard.
+- [x] Add unit, validation, forecast, and API tests.
+- [x] Add Python multi-version CI, Ruff linting, Docker packaging, and loopback-bound Compose configuration.
+- [x] Add historical generation analytics and an analytics upload endpoint.
+- [x] Add forecast bias, model skill, model metadata, and holdout interval-coverage diagnostics.
+- [x] Add request IDs, request lifecycle logging, bounded process-local metrics, and an operational metrics endpoint.
+- [x] Integrate historical profile and model-diagnostic views into the dashboard.
+- [x] Add feature-branch CI, dependency auditing, container build verification, and Dependabot.
+- [x] Document API, architecture, operational constraints, and the future development roadmap.
+- [ ] Confirm all new GitHub Actions jobs for this branch complete successfully.
+- [ ] Review the complete feature branch diff and open a pull request for review; do not merge without explicit authorization.
 
-## Prioritized milestones
+## Definition of done for the current engineering wave
 
-1. **Baseline and preservation:** verify repository access, capture the original commit, inspect files/history/issues/PRs, and record execution constraints.
-2. **Forecasting core:** implement strict data validation, feature engineering, time-ordered model evaluation, recursive forecasts, and deterministic demo data.
-3. **Application experience:** expose forecasting workflows through a FastAPI API and a responsive dashboard.
-4. **Quality and security:** add boundary tests, upload limits, security headers, lint rules, and CI.
-5. **Delivery and operations:** add packaging, container configuration, architecture and user documentation, changelog, and final verification.
+- Existing endpoints and dashboard behavior remain compatible.
+- New analytics and operational endpoints have focused automated tests.
+- Oversized uploads fail with HTTP 413; malformed or irregular datasets fail with a structured 4xx response.
+- Forecast evaluation outputs distinguish model error, benchmark skill, and observed empirical interval coverage.
+- Operational metrics are bounded, process-local, and do not retain request bodies, raw URLs, or client IP addresses.
+- CI executes linting/tests on supported Python versions, audits runtime dependencies, and builds the container.
+- Documentation accurately states the MWh estimation assumption and monitoring limitations.
 
-## Decisions
+## Architecture decisions
 
 - Hourly UTC series is the supported input cadence. Non-hourly data is rejected rather than silently resampled.
 - The model uses generation history and calendar features only. Future exogenous data is not fabricated.
-- A seeded Random Forest is the first model; evaluation is compared with a 24-hour seasonal-naive baseline.
-- The dashboard and API run locally without paid services, credentials, external APIs, or frontend CDNs.
+- A seeded Random Forest is the current baseline model; evaluation is compared with a 24-hour seasonal-naive baseline.
+- Historical energy is estimated by summing hourly MW observations, assuming each is an interval-average value over one hour.
+- Request metrics are process-local and volatile; fleet-level monitoring needs a shared backend.
+- Uploaded datasets are not persisted.
+- The application does not include user authentication or authorization. Do not expose it publicly without an authenticated access boundary.
 - The repository does not declare a license; this work does not add or change one.
+
+## Future milestones
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the prioritized data, forecasting, security, reliability, and scale roadmap. Asset registry, dataset lineage, rolling-origin evaluation, calibrated probabilistic forecasts, OIDC/RBAC, persistent storage, shared telemetry, and external data integrations require separate requirements and operational approval.

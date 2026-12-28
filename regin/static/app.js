@@ -9,6 +9,7 @@ const fileInput = document.getElementById("csv-file");
 const uploadButton = document.getElementById("upload-button");
 const uploadTitle = document.getElementById("upload-title");
 const chart = document.getElementById("forecast-chart");
+const profileChart = document.getElementById("hourly-profile-chart");
 const svgNamespace = "http://www.w3.org/2000/svg";
 let selectedFile = null;
 
@@ -35,6 +36,58 @@ function svgElement(tag, attributes = {}) {
   const node = document.createElementNS(svgNamespace, tag);
   Object.entries(attributes).forEach(([key, value]) => node.setAttribute(key, String(value)));
   return node;
+}
+
+function drawProfileChart(profile) {
+  const values = profile || [];
+  profileChart.replaceChildren();
+  const title = svgElement("title", { id: "profile-chart-title" });
+  title.textContent = "Average generation by UTC hour";
+  const description = svgElement("desc", { id: "profile-chart-description" });
+  description.textContent = "Mean generation in megawatts for each hour from 00 through 23 UTC.";
+  profileChart.append(title, description);
+  const maximum = Math.max(1, ...values.map((point) => Number(point.mean_mw)).filter(Number.isFinite));
+  const left = 16; const right = 704; const top = 12; const bottom = 103;
+  for (let tick = 0; tick <= 2; tick += 1) {
+    const y = bottom - ((bottom - top) * tick) / 2;
+    profileChart.append(svgElement("line", { x1: left, y1: y, x2: right, y2: y, class: "profile-grid-line" }));
+  }
+  values.forEach((point) => {
+    const hour = Number(point.hour);
+    const value = Number(point.mean_mw);
+    if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isFinite(value)) return;
+    const barHeight = Math.max(0, (value / maximum) * (bottom - top));
+    const x = left + hour * ((right - left) / 24) + 4;
+    profileChart.append(svgElement("rect", {
+      x, y: bottom - barHeight, width: 18, height: barHeight,
+      rx: 3, class: "profile-bar", "aria-label": hour + " UTC: " + number(value, 2) + " MW"
+    }));
+    if (hour % 4 === 0) {
+      const label = svgElement("text", {
+        x: x + 9, y: 126, "text-anchor": "middle", class: "profile-axis-label"
+      });
+      label.textContent = String(hour).padStart(2, "0");
+      profileChart.append(label);
+    }
+  });
+}
+
+function renderProfile(profile) {
+  if (!profile) return;
+  const generation = profile.generation || {};
+  const energy = profile.energy || {};
+  const ramps = profile.ramps || {};
+  const quality = profile.quality || {};
+  document.getElementById("profile-energy").textContent = number(energy.estimated_total_mwh, 1) + " MWh";
+  document.getElementById("profile-average").textContent = number(generation.mean_mw, 2) + " MW";
+  document.getElementById("profile-peak").textContent = number(generation.maximum_mw, 2) + " MW";
+  document.getElementById("profile-ramp").textContent = number(ramps.p95_absolute_mw_per_hour, 2) + " MW/h";
+  document.getElementById("profile-zero").textContent = number(quality.zero_output_percent, 1) + " %";
+  document.getElementById("profile-count").textContent = number(profile.observations, 0);
+  const start = profile.start_timestamp ? profile.start_timestamp.slice(0, 10) : "—";
+  const end = profile.end_timestamp ? profile.end_timestamp.slice(0, 10) : "—";
+  document.getElementById("profile-window").textContent = start + " to " + end + " · " + number(profile.coverage_hours, 0) + " consecutive UTC hours";
+  drawProfileChart(profile.mean_generation_by_utc_hour);
 }
 
 function drawChart(data) {
@@ -115,7 +168,12 @@ function render(data) {
   setKpi("kpi-samples", data.validation && data.validation.samples, "hours", 0);
   document.getElementById("model-name").textContent = data.model || "Forecast model";
   document.getElementById("baseline-rmse").textContent = number(data.baseline_metrics && data.baseline_metrics.rmse_mw, 2) + " MW";
+  const skill = data.model_skill && data.model_skill.rmse_improvement_percent;
+  document.getElementById("model-skill").textContent = skill === null || skill === undefined ? "Not defined" : number(skill, 1) + " %";
+  const coverage = data.validation && data.validation.observed_interval_coverage_percent;
+  document.getElementById("interval-coverage").textContent = coverage === null || coverage === undefined ? "Not available" : number(coverage, 1) + " %";
   document.getElementById("updated-at").textContent = "Updated " + new Date(data.generated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  renderProfile(data.data_profile);
   drawChart(data);
   renderTable(forecast);
 }
@@ -129,7 +187,7 @@ async function requestForecast(url, options = {}) {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.detail || "Request failed (" + response.status + ").");
     render(payload);
-    setStatus("Forecast updated. Model metrics use a chronological holdout; the range is empirical.");
+    setStatus("Forecast updated. Metrics use a chronological holdout; the error range is empirical.");
   } catch (error) {
     setStatus(error.message || "Unable to generate the forecast.", true);
   } finally {

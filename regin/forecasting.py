@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 
+from regin.analytics import summarize_generation
 from regin.config import MAX_FORECAST_HOURS
 from regin.data import normalize_history
 from regin.features import FEATURE_COLUMNS, build_next_features, build_training_frame
@@ -29,10 +30,12 @@ def _model() -> RandomForestRegressor:
 
 
 def _metrics(actual: np.ndarray, predicted: np.ndarray) -> dict[str, float | None]:
-    errors = np.asarray(actual, dtype=float) - np.asarray(predicted, dtype=float)
+    actual_values = np.asarray(actual, dtype=float)
+    predicted_values = np.asarray(predicted, dtype=float)
+    errors = actual_values - predicted_values
     absolute_error = np.abs(errors)
-    denominator = float(np.sum(np.abs(actual)))
-    variance = float(np.sum((actual - np.mean(actual)) ** 2))
+    denominator = float(np.sum(np.abs(actual_values)))
+    variance = float(np.sum((actual_values - np.mean(actual_values)) ** 2))
     r_squared = None if variance <= 1e-12 else 1.0 - float(np.sum(errors**2)) / variance
     return {
         "mae_mw": round(float(np.mean(absolute_error)), 4),
@@ -40,8 +43,16 @@ def _metrics(actual: np.ndarray, predicted: np.ndarray) -> dict[str, float | Non
         "wape_percent": round(100 * float(np.sum(absolute_error)) / denominator, 4)
         if denominator > 1e-12
         else None,
+        "bias_mw": round(float(np.mean(predicted_values - actual_values)), 4),
         "r2": round(r_squared, 4) if r_squared is not None else None,
     }
+
+
+def _skill_percent(model_value: float, baseline_value: float) -> float | None:
+    """Return percentage error reduction; negative values mean the model is worse."""
+    if baseline_value <= 1e-12:
+        return None
+    return round(100.0 * (baseline_value - model_value) / baseline_value, 4)
 
 
 def _iso(timestamp: pd.Timestamp) -> str:
@@ -75,6 +86,7 @@ def forecast_generation(frame: pd.DataFrame, horizon: int = 24, asset: str = "up
     baseline_metrics = _metrics(actual, seasonal_naive)
     absolute_residuals = np.abs(actual - prediction)
     interval_radius = float(np.quantile(absolute_residuals, 0.9))
+    interval_coverage = float(np.mean(absolute_residuals <= interval_radius) * 100.0)
 
     final_model = _model()
     final_model.fit(x, y)
@@ -107,12 +119,32 @@ def forecast_generation(frame: pd.DataFrame, horizon: int = 24, asset: str = "up
         "forecast": forecast_points,
         "metrics": model_metrics,
         "baseline_metrics": baseline_metrics,
+        "model_skill": {
+            "mae_improvement_percent": _skill_percent(
+                model_metrics["mae_mw"], baseline_metrics["mae_mw"]
+            ),
+            "rmse_improvement_percent": _skill_percent(
+                model_metrics["rmse_mw"], baseline_metrics["rmse_mw"]
+            ),
+            "interpretation": "Positive values indicate lower error than the seasonal-naive baseline.",
+        },
         "validation": {
             "method": "chronological holdout",
             "samples": int(len(actual)),
             "holdout_hours": int(len(actual)),
             "interval": "90th percentile of absolute holdout residuals",
+            "observed_interval_coverage_percent": round(interval_coverage, 4),
         },
         "model": "Random Forest (recursive, hourly)",
+        "model_metadata": {
+            "algorithm": "sklearn.ensemble.RandomForestRegressor",
+            "n_estimators": 100,
+            "max_depth": 14,
+            "min_samples_leaf": 2,
+            "random_state": 42,
+            "feature_count": len(FEATURE_COLUMNS),
+            "training_samples": int(len(y)),
+        },
+        "data_profile": summarize_generation(history),
         "generated_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
     }
